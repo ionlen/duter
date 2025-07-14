@@ -54,7 +54,7 @@ LAVAS = (LAVA0, LAVA1, LAVA2, LAVA3)
 # Other constants
 ARENA_WIDTH = 20
 ARENA_HEIGHT = 15
-TEXT_HEIGHT = 40
+TEXT_HEIGHT = 30
 TILE = 8
 
 
@@ -79,9 +79,7 @@ class Arena:
         px.images[1].blt(x * TILE, y * TILE, 0, *value, TILE, TILE)
 
     def fill(self, land):
-        world = {
-            key: value in LAVAS or value == land for key, value in self.world.items()
-        }
+        world = {key: value in LAVAS or value == land for key, value in self.world.items()}
         captured = fill_algo(world, ARENA_WIDTH, ARENA_HEIGHT)
         for x, y in captured:
             self[x, y] = land
@@ -155,6 +153,9 @@ class Player:
         self.steps = 1
         self.health = 100
 
+    def draw(self):
+        px.blt(self.x * TILE, self.y * TILE, 0, *self.character, TILE, TILE)
+
     def move(self, dx, dy, other):
         if self.steps > 0:
             x = (self.x + dx) % ARENA_WIDTH
@@ -213,7 +214,6 @@ class Game(Screen):
         self.players[1].move(0, 0, self.players[0])
         self.active.maxsteps = 1
         self.active.steps = 1
-        self.gameover = False
 
     @property
     def active(self):
@@ -224,120 +224,71 @@ class Game(Screen):
         return self.players[1 - self.active_index]
 
     def update(self):
-        if px.btn(px.KEY_P):
-            return Game()
-        if px.btn(px.KEY_Q):
-            sys.exit()
-        if self.gameover:
-            return
+        if self.active == self.players[1]:
+            up, right, down, left = (
+                px.KEY_UP,
+                px.KEY_RIGHT,
+                px.KEY_DOWN,
+                px.KEY_LEFT,
+            )
         else:
-            if self.active == self.players[1]:
-                up, right, down, left = (
-                    px.KEY_UP,
-                    px.KEY_RIGHT,
-                    px.KEY_DOWN,
-                    px.KEY_LEFT,
-                )
+            up, right, down, left = (px.KEY_W, px.KEY_D, px.KEY_S, px.KEY_A)
+        if px.btnp(up, 0, 5):
+            self.active.move(0, -1, self.other)
+        if px.btnp(right, 0, 5):
+            self.active.move(1, 0, self.other)
+        if px.btnp(down, 0, 5):
+            self.active.move(0, 1, self.other)
+        if px.btnp(left, 0, 5):
+            self.active.move(-1, 0, self.other)
+        self.other.steps = self.arena.compute_steps(self.other.land)
+        if (
+            px.btnp(px.KEY_SPACE, 0, 0) and self.active.steps < self.active.maxsteps
+        ) or self.active.steps == 0:
+            self.arena.fill(self.active.land)
+            if self.arena[(self.other.x, self.other.y)] == self.active.land:
+                self.active.character = self.active.win
+                self.other.character = self.other.lose
+                return GameOver(self.players)
             else:
-                up, right, down, left = (px.KEY_W, px.KEY_D, px.KEY_S, px.KEY_A)
-            if px.btnp(up, 0, 5):
-                self.active.move(0, -1, self.other)
-            if px.btnp(right, 0, 5):
-                self.active.move(1, 0, self.other)
-            if px.btnp(down, 0, 5):
-                self.active.move(0, 1, self.other)
-            if px.btnp(left, 0, 5):
-                self.active.move(-1, 0, self.other)
-            self.other.steps = self.arena.compute_steps(self.other.land)
-            if (
-                px.btnp(px.KEY_SPACE, 0, 0) and self.active.steps < self.active.maxsteps
-            ) or self.active.steps == 0:
-                self.arena.fill(self.active.land)
-                if self.arena[(self.other.x, self.other.y)] == self.active.land:
-                    self.gameover = True
-                    self.active.character = self.active.win
-                    self.other.character = self.other.lose
-                else:
-                    self.active_index = (self.active_index + 1) % 2
-                    self.active.maxsteps = self.arena.compute_steps(self.active.land)
-                    self.active.steps = self.active.maxsteps
-            self.players[0].update_health()
-            self.players[1].update_health()
-            if self.players[0].health < 1:
-                self.gameover = True
-                self.players[0].character = self.players[0].lose
-                self.players[1].character = self.players[1].win
-            if self.players[1].health < 1:
-                self.gameover = True
-                self.players[1].character = self.players[1].lose
-                self.players[0].character = self.players[0].win
+                self.active_index = (self.active_index + 1) % 2
+                self.active.maxsteps = self.arena.compute_steps(self.active.land)
+                self.active.steps = self.active.maxsteps
+        self.players[0].update_health()
+        self.players[1].update_health()
+        if self.players[0].health < 1:
+            self.players[0].character = self.players[0].lose
+            self.players[1].character = self.players[1].win
+            return GameOver(self.players)
+        if self.players[1].health < 1:
+            self.players[1].character = self.players[1].lose
+            self.players[0].character = self.players[0].win
+            return GameOver(self.players)
 
     def draw(self):
         if time() > self.lava_time + 1:
             self.draw_lava()
         px.blt(0, 0, 1, 0, 0, px.width, px.height)
         for player in self.players:
-            px.blt(player.x * TILE, player.y * TILE, 0, *player.character, TILE, TILE)
-        arr = self.active_index * 10
+            player.draw()
         px.text(
-            3, ARENA_HEIGHT * TILE + 32, "Press p to play again. Press q to quit.", 7
+            20,
+            ARENA_HEIGHT * TILE + 7,
+            f"Player 1:      {self.players[0].steps}       {self.players[0].health}",
+            7,
         )
-        if self.gameover:
-            if self.players[0].character == self.players[0].win:
-                msg = ["Player 1 has won because"]
-                if self.players[1].health < 1:
-                    msg.append("player 2 got cooked.")
-                else:
-                    msg.append("he captured player 2.")
-            if self.players[1].character == self.players[1].win:
-                msg = ["Player 2 has won because"]
-                if self.players[0].health < 1:
-                    msg.append("player 1 got cooked.")
-                else:
-                    msg.append("he captured player 1.")
-            ctext(ARENA_WIDTH * TILE / 2, ARENA_HEIGHT * TILE + TEXT_HEIGHT / 2, msg, 7)
-        else:
-            px.text(
-                20,
-                ARENA_HEIGHT * TILE + 8,
-                f"Player 1:      {self.players[0].steps}       {self.players[0].health}",
-                7,
-            )
-            px.text(
-                20,
-                ARENA_HEIGHT * TILE + 18,
-                f"Player 2:      {self.players[1].steps}       {self.players[1].health}",
-                7,
-            )
-            px.blt(68, ARENA_HEIGHT * TILE + 7, 0, 3 * TILE, 3 * TILE, 8, 8)
-            px.blt(68, ARENA_HEIGHT * TILE + 17, 0, 3 * TILE, 3 * TILE, 8, 8)
-            px.blt(
-                100,
-                ARENA_HEIGHT * TILE + 7,
-                0,
-                3 * TILE,
-                2 * TILE,
-                8,
-                8,
-            )
-            px.blt(
-                100,
-                ARENA_HEIGHT * TILE + 17,
-                0,
-                3 * TILE,
-                2 * TILE,
-                8,
-                8,
-            )
-            px.blt(
-                8,
-                ARENA_HEIGHT * TILE + 7 + arr,
-                0,
-                2 * TILE,
-                3 * TILE,
-                8,
-                8,
-            )
+        px.text(
+            20,
+            ARENA_HEIGHT * TILE + 17,
+            f"Player 2:      {self.players[1].steps}       {self.players[1].health}",
+            7,
+        )
+        px.blt(68, ARENA_HEIGHT * TILE + 6, 0, 3 * TILE, 3 * TILE, 8, 8)
+        px.blt(68, ARENA_HEIGHT * TILE + 16, 0, 3 * TILE, 3 * TILE, 8, 8)
+        px.blt(100, ARENA_HEIGHT * TILE + 6, 0, 3 * TILE, 2 * TILE, 8, 8)
+        px.blt(100, ARENA_HEIGHT * TILE + 16, 0, 3 * TILE, 2 * TILE, 8, 8)
+        arr = self.active_index * 10
+        px.blt(8, ARENA_HEIGHT * TILE + 6 + arr, 0, 2 * TILE, 3 * TILE, 8, 8)
 
     def draw_lava(self):
         for x in range(0, ARENA_WIDTH):
@@ -347,6 +298,36 @@ class Game(Screen):
             self.arena[0, y] = LAVAS[px.rndi(0, 3)]
             self.arena[ARENA_WIDTH - 1, y] = LAVAS[px.rndi(0, 3)]
         self.lava_time = time()
+
+
+class GameOver(Screen):
+    def __init__(self, players):
+        self.players = players
+
+    def update(self):
+        if px.btn(px.KEY_P):
+            return Game()
+        if px.btn(px.KEY_Q):
+            sys.exit()
+
+    def draw(self):
+        px.blt(0, 0, 1, 0, 0, px.width, px.height)
+        for player in self.players:
+            player.draw()
+        if self.players[0].character == self.players[0].win:
+            msg = ["Player 1 has won because"]
+            if self.players[1].health < 1:
+                msg.append("player 2 got cooked.")
+            else:
+                msg.append("he captured player 2.")
+        if self.players[1].character == self.players[1].win:
+            msg = ["Player 2 has won because"]
+            if self.players[0].health < 1:
+                msg.append("player 1 got cooked.")
+            else:
+                msg.append("he captured player 1.")
+        ctext(ARENA_WIDTH * TILE / 2, ARENA_HEIGHT * TILE + 0.4 * TEXT_HEIGHT, msg, 7)
+        px.text(3, ARENA_HEIGHT * TILE + 22, "Press p to play again. Press q to quit.", 7)
 
 
 class App:
