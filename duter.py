@@ -197,6 +197,41 @@ class Screen:
         raise NotImplementedError
 
 
+class Menu(Screen):
+    def update(self):
+        if px.btn(px.KEY_P):
+            return Game()
+        if px.btn(px.KEY_Q):
+            return sys.exit()
+        if px.btn(px.KEY_C):
+            return Credits()
+
+    def draw(self):
+        px.cls(0)
+        margin = 4
+        size1 = 12
+        size2 = 56
+        x = 40
+        y = 50
+        px.rect(x, y, size1 + size2 + 3 * margin, size1 * 3 + margin * 4, 7)
+        x += margin
+        y += margin
+        for _ in range(3):
+            px.rect(x, y, size1, size1, 0)
+            px.rect(x + size1 + margin, y, size2, size1, 0)
+            y += size1 + margin
+        x = 48
+        y = 57
+        px.text(x, y, "p", 7)
+        px.text(x + size1 + margin, y, "to play", 7)
+        y += size1 + margin
+        px.text(x, y, "q", 7)
+        px.text(x + size1 + margin, y, "to quit", 7)
+        y += size1 + margin
+        px.text(x, y, "c", 7)
+        px.text(x + size1 + margin, y, "for credits", 7)
+
+
 class Game(Screen):
     def __init__(self):
         self.arena = Arena()
@@ -330,10 +365,37 @@ class GameOver(Screen):
         px.text(3, ARENA_HEIGHT * TILE + 22, "Press p to play again. Press q to quit.", 7)
 
 
+CREDITS = """\
+Programming and illustration
+by Orion Verstraelen.
+
+Testing by
+Orion and Toon Verstraelen
+
+Special thanks to
+Toon Verstraelen
+(for teaching Orion to code)
+and Kitao
+(for making the game engine Pyxel).
+
+Press M to go back to the menu."""
+
+
+class Credits:
+    def update(self):
+        if px.btn(px.KEY_M):
+            return Menu()
+
+    def draw(self):
+        px.cls(0)
+        msg = CREDITS.splitlines()
+        ctext(ARENA_WIDTH * TILE / 2, (TEXT_HEIGHT + ARENA_HEIGHT * TILE) / 2, msg, 7)
+
+
 class App:
     def __init__(self):
         px.init(ARENA_WIDTH * TILE, ARENA_HEIGHT * TILE + TEXT_HEIGHT)
-        self.screen = Game()
+        self.screen = Menu()
         px.run(self.update, self.draw)
 
     def update(self):
