@@ -22,7 +22,9 @@ Idea list
 - [ ] Custom player names
 - [ ] Create a menu to enter names of players, start game or quit.
 - [ ] Simpler and easier to estimate formula for number of steps.
-- [ ] Both players different controls.
+- [x] Both players different controls.
+- [ ] Entering your enemy's territory takes double steps?
+- [ ] Entering your own territory takes half steps?
 - Power ups:
   - [ ] boost that takes no steps but shoots you 10 blocks ahead.
   - [ ] restore health
@@ -141,9 +143,15 @@ def test_fill_algo_5x5():
     assert fill_algo(world, 5, 5) == [(2, 2)]
 
 
+class PlayerConfig:
+    def __init__(self, name):
+        self.name = name
+
+
 class Player:
-    def __init__(self, arena, x, y, normal, land, win, lose):
+    def __init__(self, arena, config, x, y, normal, land, win, lose):
         self.arena = arena
+        self.config = config
         self.x = x
         self.y = y
         self.character = normal
@@ -190,6 +198,9 @@ class Screen:
     When update returns a new screen object, it will replace the current one.
     """
 
+    def __init__(self, app):
+        self.app = app
+
     def update(self):
         raise NotImplementedError
 
@@ -200,44 +211,53 @@ class Screen:
 class Menu(Screen):
     def update(self):
         if px.btn(px.KEY_P):
-            return Game()
+            return Game(self.app)
+        if px.btn(px.KEY_1):
+            return NameEntry(self.app, 0)
+        if px.btn(px.KEY_2):
+            return NameEntry(self.app, 1)
         if px.btn(px.KEY_Q):
-            return sys.exit()
+            sys.exit()
         if px.btn(px.KEY_C):
-            return Credits()
+            return Credits(self.app)
 
     def draw(self):
         px.cls(0)
+        cases = [
+            ("p", "to play"),
+            ("1", "to name player 1"),
+            ("2", "to name player 2"),
+            ("c", "for credits"),
+            ("q", "to quit"),
+        ]
         margin = 4
         size1 = 12
-        size2 = 56
-        x = 40
-        y = 50
-        px.rect(x, y, size1 + size2 + 3 * margin, size1 * 3 + margin * 4, 7)
+        size2 = max(len(text) for _, text in cases) * px.FONT_WIDTH + 8
+        box_width = size1 + size2 + 3 * margin
+        box_height = size1 * len(cases) + margin * (len(cases) + 1)
+        x = (ARENA_WIDTH * TILE - box_width) / 2
+        y = (ARENA_HEIGHT * TILE + TEXT_HEIGHT - box_height) / 2
+        px.rect(x, y, box_width, box_height, 7)
         x += margin
         y += margin
-        for _ in range(3):
+        for letter, text in cases:
             px.rect(x, y, size1, size1, 0)
             px.rect(x + size1 + margin, y, size2, size1, 0)
-            y += size1 + margin
-        x = 48
-        y = 57
-        px.text(x, y, "p", 7)
-        px.text(x + size1 + margin, y, "to play", 7)
-        y += size1 + margin
-        px.text(x, y, "q", 7)
-        px.text(x + size1 + margin, y, "to quit", 7)
-        y += size1 + margin
-        px.text(x, y, "c", 7)
-        px.text(x + size1 + margin, y, "for credits", 7)
+            x += 4
+            y += 3
+            px.text(x, y, letter, 7)
+            px.text(x + size1 + margin, y, text, 7)
+            x -= 4
+            y += size1 + margin - 3
 
 
 class Game(Screen):
-    def __init__(self):
+    def __init__(self, app):
+        super().__init__(app)
         self.arena = Arena()
         self.players = (
-            Player(self.arena, 4, 7, PLAYER1, LAND1, WIN1, LOSE1),
-            Player(self.arena, 15, 7, PLAYER2, LAND2, WIN2, LOSE2),
+            Player(self.arena, self.app.configs[0], 4, 7, PLAYER1, LAND1, WIN1, LOSE1),
+            Player(self.arena, self.app.configs[1], 15, 7, PLAYER2, LAND2, WIN2, LOSE2),
         )
         self.active_index = 0
         px.load("duter.pyxres")
@@ -284,7 +304,7 @@ class Game(Screen):
             if self.arena[(self.other.x, self.other.y)] == self.active.land:
                 self.active.character = self.active.win
                 self.other.character = self.other.lose
-                return GameOver(self.players)
+                return GameOver(self.app, self.players)
             else:
                 self.active_index = (self.active_index + 1) % 2
                 self.active.maxsteps = self.arena.compute_steps(self.active.land)
@@ -294,11 +314,11 @@ class Game(Screen):
         if self.players[0].health < 1:
             self.players[0].character = self.players[0].lose
             self.players[1].character = self.players[1].win
-            return GameOver(self.players)
+            return GameOver(self.app, self.players)
         if self.players[1].health < 1:
             self.players[1].character = self.players[1].lose
             self.players[0].character = self.players[0].win
-            return GameOver(self.players)
+            return GameOver(self.app, self.players)
 
     def draw(self):
         if time() > self.lava_time + 1:
@@ -309,13 +329,25 @@ class Game(Screen):
         px.text(
             20,
             ARENA_HEIGHT * TILE + 7,
-            f"Player 1:      {self.players[0].steps}       {self.players[0].health}",
+            f"{self.players[0].config.name}:",
+            7,
+        )
+        px.text(
+            80,
+            ARENA_HEIGHT * TILE + 7,
+            f"{self.players[0].steps}       {self.players[0].health}",
             7,
         )
         px.text(
             20,
             ARENA_HEIGHT * TILE + 17,
-            f"Player 2:      {self.players[1].steps}       {self.players[1].health}",
+            f"{self.players[1].config.name}:",
+            7,
+        )
+        px.text(
+            80,
+            ARENA_HEIGHT * TILE + 17,
+            f"{self.players[1].steps}       {self.players[1].health}",
             7,
         )
         px.blt(68, ARENA_HEIGHT * TILE + 6, 0, 3 * TILE, 3 * TILE, 8, 8)
@@ -336,33 +368,71 @@ class Game(Screen):
 
 
 class GameOver(Screen):
-    def __init__(self, players):
+    def __init__(self, app, players):
+        super().__init__(app)
         self.players = players
 
     def update(self):
         if px.btn(px.KEY_P):
-            return Game()
+            return Game(self.app)
         if px.btn(px.KEY_Q):
             sys.exit()
+        if px.btn(px.KEY_M):
+            return Menu(self.app)
 
     def draw(self):
         px.blt(0, 0, 1, 0, 0, px.width, px.height)
         for player in self.players:
             player.draw()
         if self.players[0].character == self.players[0].win:
-            msg = ["Player 1 has won because"]
+            msg = [f"{self.players[0].config.name} has won because"]
             if self.players[1].health < 1:
-                msg.append("player 2 got cooked.")
+                msg.append(f"{self.players[1].config.name} got cooked.")
             else:
-                msg.append("he captured player 2.")
+                msg.append(f"he captured {self.players[1].config.name}.")
         if self.players[1].character == self.players[1].win:
-            msg = ["Player 2 has won because"]
+            msg = [f"{self.players[1].config.name} has won because"]
             if self.players[0].health < 1:
-                msg.append("player 1 got cooked.")
+                msg.append(f"{self.players[0].config.name} got cooked.")
             else:
-                msg.append("he captured player 1.")
+                msg.append(f"he captured {self.players[0].config.name}.")
         ctext(ARENA_WIDTH * TILE / 2, ARENA_HEIGHT * TILE + 0.4 * TEXT_HEIGHT, msg, 7)
-        px.text(3, ARENA_HEIGHT * TILE + 22, "Press p to play again. Press q to quit.", 7)
+        ctext(
+            ARENA_WIDTH * TILE / 2,
+            ARENA_HEIGHT * TILE + 24,
+            ["p = play again. m = menu. q = quit."],
+            7,
+        )
+
+
+class NameEntry(Screen):
+    def __init__(self, app, iplayer):
+        super().__init__(app)
+        self.iplayer = iplayer
+        self.name = app.configs[iplayer].name
+
+    def update(self):
+        if px.btn(px.KEY_RETURN):
+            if len(self.name) > 0:
+                self.app.configs[self.iplayer].name = self.name
+            return Menu(self.app)
+        if px.btnp(px.KEY_BACKSPACE, hold=3):
+            self.name = self.name[:-1]
+        if len(self.name) < 10:
+            for key, char in zip(range(px.KEY_A, px.KEY_Z), "abcdefghijklmnopqrstuvwxyz"):
+                if px.btnp(key, hold=3):
+                    if len(self.name) == 0:
+                        char = char.upper()
+                    self.name = self.name + char
+
+    def draw(self):
+        px.cls(0)
+        ctext(
+            ARENA_WIDTH * TILE / 2,
+            (ARENA_HEIGHT * TILE + TEXT_HEIGHT) / 2,
+            [f"enter the name of player {self.iplayer + 1}", "", self.name],
+            7,
+        )
 
 
 CREDITS = """\
@@ -381,10 +451,10 @@ and Kitao
 Press M to go back to the menu."""
 
 
-class Credits:
+class Credits(Screen):
     def update(self):
         if px.btn(px.KEY_M):
-            return Menu()
+            return Menu(self.app)
 
     def draw(self):
         px.cls(0)
@@ -395,7 +465,8 @@ class Credits:
 class App:
     def __init__(self):
         px.init(ARENA_WIDTH * TILE, ARENA_HEIGHT * TILE + TEXT_HEIGHT)
-        self.screen = Menu()
+        self.configs = [PlayerConfig("Tony"), PlayerConfig("Orion")]
+        self.screen = Menu(self)
         px.run(self.update, self.draw)
 
     def update(self):
