@@ -2,8 +2,9 @@
 
 ## How to run
 
-This game is under development.
-To run the current version, take the following steps:
+In the browser: <https://kitao.github.io/pyxel/wasm/launcher/?run=ionlen.duter.duter>
+
+To run the current version in your local Python environemnt, enter the following bash commands in a terminal:
 
 ```bash
 git clone ...
